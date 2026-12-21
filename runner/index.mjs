@@ -8,7 +8,7 @@
  * Flow: clone target repo -> drive the Claude Code CLI (Opus) to implement the
  * story -> run tests -> open a PR -> stream progress back to Jira + the run log.
  */
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -111,8 +111,8 @@ async function main() {
   try {
     // Clone with the tenant's GitHub token (scoped to this task only).
     const cloneUrl = TARGET_REPO.replace("https://", `https://x-access-token:${GITHUB_TOKEN}@`);
-    execSync(`git clone --depth 1 ${cloneUrl} ${work}`, { stdio: "inherit" });
-    execSync(`git -C ${work} checkout -b ${branch}`, { stdio: "inherit" });
+    execFileSync("git", ["clone", "--depth", "1", "--", cloneUrl, work], { stdio: "inherit" });
+    execFileSync("git", ["-C", work, "checkout", "-b", branch], { stdio: "inherit" });
     await notify("info", `Cloned ${TARGET_REPO} on ${branch}`);
 
     // Drive the Claude Code CLI headlessly (print mode, autonomous).
@@ -129,13 +129,18 @@ async function main() {
     await notify("info", `Agent finished. Summary:\n${out.slice(0, 4000)}`);
 
     // Commit + push + open a PR.
-    execSync(`git -C ${work} add -A`, { stdio: "inherit" });
-    execSync(`git -C ${work} -c user.email=agent@local -c user.name="Coding Agent" ` +
-      `commit -m "${STORY_KEY}: ${STORY_SUMMARY}"`, { stdio: "inherit" });
-    execSync(`git -C ${work} push -u origin ${branch}`, { stdio: "inherit" });
-    const prUrl = execSync(
-      `gh pr create --title "${STORY_KEY}: ${STORY_SUMMARY}" ` +
-        `--body "Automated implementation for ${STORY_KEY}." --head ${branch}`,
+    execFileSync("git", ["-C", work, "add", "-A"], { stdio: "inherit" });
+    execFileSync(
+      "git",
+      ["-C", work, "-c", "user.email=agent@local", "-c", "user.name=Coding Agent",
+        "commit", "-m", `${STORY_KEY}: ${STORY_SUMMARY}`],
+      { stdio: "inherit" },
+    );
+    execFileSync("git", ["-C", work, "push", "-u", "origin", branch], { stdio: "inherit" });
+    const prUrl = execFileSync(
+      "gh",
+      ["pr", "create", "--title", `${STORY_KEY}: ${STORY_SUMMARY}`,
+        "--body", `Automated implementation for ${STORY_KEY}.`, "--head", branch],
       { cwd: work, encoding: "utf8", env: { ...env, GH_TOKEN: GITHUB_TOKEN } },
     ).trim();
 
